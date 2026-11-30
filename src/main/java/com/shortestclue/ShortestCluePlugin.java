@@ -22,6 +22,7 @@ import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.cluescrolls.ClueScrollPlugin;
 import net.runelite.client.plugins.cluescrolls.ClueScrollService;
 import net.runelite.client.plugins.cluescrolls.clues.ClueScroll;
@@ -29,6 +30,7 @@ import net.runelite.client.plugins.cluescrolls.clues.FaloTheBardClue;
 import net.runelite.client.plugins.cluescrolls.clues.LocationClueScroll;
 import net.runelite.client.plugins.cluescrolls.clues.LocationsClueScroll;
 import net.runelite.client.plugins.cluescrolls.clues.SkillChallengeClue;
+import net.runelite.client.plugins.cluescrolls.clues.ThreeStepCrypticClue;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.worldmap.WorldMapOverlay;
@@ -51,10 +53,16 @@ public class ShortestCluePlugin extends Plugin
 	private ConfigManager configManager;
 
 	@Inject
-	private ClueScrollPlugin clueScrollPlugin;
+	private PluginManager pluginManager;
 
 	@Inject
 	private ClueScrollService clueService;
+
+	// Resolved lazily from PluginManager, not @Inject'd: injecting the ClueScrollPlugin
+	// instance makes Guice build it (and its ClueScrollConfig, which is not bound in this
+	// plugin's child injector) instead of reusing the already-loaded one. @PluginDependency
+	// guarantees it is loaded before this plugin, so the lookup succeeds.
+	private ClueScrollPlugin clueScrollPlugin;
 
 	@Inject
 	EventBus eventBus;
@@ -157,6 +165,13 @@ public class ShortestCluePlugin extends Plugin
 
 	public ClueScrollPlugin getClueScrollPlugin()
 	{
+		if (clueScrollPlugin == null)
+		{
+			clueScrollPlugin = (ClueScrollPlugin) pluginManager.getPlugins().stream()
+				.filter(ClueScrollPlugin.class::isInstance)
+				.findFirst()
+				.orElse(null);
+		}
 		return clueScrollPlugin;
 	}
 
@@ -270,7 +285,7 @@ public class ShortestCluePlugin extends Plugin
 		Set<WorldPoint> newDests = new HashSet<>();
 		if (clue instanceof LocationsClueScroll)
 		{
-			for (WorldPoint wp : ((LocationsClueScroll)clue).getLocations(clueScrollPlugin))
+			for (WorldPoint wp : ((LocationsClueScroll)clue).getLocations(getClueScrollPlugin()))
 			{
 				if (wp != null)
 				{
@@ -280,7 +295,7 @@ public class ShortestCluePlugin extends Plugin
 		}
 		else if (clue instanceof LocationClueScroll)
 		{
-			WorldPoint wp = ((LocationClueScroll)clue).getLocation(clueScrollPlugin);
+			WorldPoint wp = ((LocationClueScroll)clue).getLocation(getClueScrollPlugin());
 			if (wp != null)
 			{
 				newDests.add(applyRemap(wp));
@@ -290,7 +305,7 @@ public class ShortestCluePlugin extends Plugin
 			newDests.add(FALO_THE_BARD_LOCATION);
 		}
 		if (clue instanceof SkillChallengeClue) {
-			if (((SkillChallengeClue)clue).getNpcs(clueScrollPlugin)[0].equals("Sherlock"))
+			if (((SkillChallengeClue)clue).getNpcs(getClueScrollPlugin())[0].equals("Sherlock"))
 			{
 				newDests.add(SHERLOCK_LOCATION);
 			}
@@ -299,6 +314,38 @@ public class ShortestCluePlugin extends Plugin
 				newDests.add(CHARLIE_THE_TRAMP_LOCATION);
 			}
 		}
+		if (clue instanceof ThreeStepCrypticClue)
+		{
+			addThreeStepNpcFallbacks((ThreeStepCrypticClue) clue, newDests);
+		}
 		return newDests;
+	}
+
+	/**
+	 * A master three-step cryptic clue hands out three cryptic fragments at once.
+	 * {@link ThreeStepCrypticClue#getLocations} (consumed via the {@link LocationsClueScroll}
+	 * branch above) only yields the fragments that resolve to a fixed tile - dig and
+	 * search-object steps. The "speak to NPC" fragments have a null location in the builtin
+	 * clue data, so they never become a path target on their own. Here we resolve those by
+	 * NPC name against {@link MasterCrypticNpcLocations} and add their standing tile, so the
+	 * nearest of all three fragments can be routed to.
+	 *
+	 * <p>"Kill/slay a monster" fragments are intentionally left unresolved: they have no
+	 * single destination tile, so there is nothing to path to.
+	 */
+	private void addThreeStepNpcFallbacks(ThreeStepCrypticClue clue, Set<WorldPoint> dests)
+	{
+		for (String npc : clue.getNpcs(getClueScrollPlugin()))
+		{
+			if (npc == null || npc.isEmpty())
+			{
+				continue;
+			}
+			WorldPoint wp = MasterCrypticNpcLocations.resolve(npc);
+			if (wp != null)
+			{
+				dests.add(applyRemap(wp));
+			}
+		}
 	}
 }
