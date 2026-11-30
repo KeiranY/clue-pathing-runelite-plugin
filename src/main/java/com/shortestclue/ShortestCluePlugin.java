@@ -29,6 +29,7 @@ import net.runelite.client.plugins.cluescrolls.clues.FaloTheBardClue;
 import net.runelite.client.plugins.cluescrolls.clues.LocationClueScroll;
 import net.runelite.client.plugins.cluescrolls.clues.LocationsClueScroll;
 import net.runelite.client.plugins.cluescrolls.clues.SkillChallengeClue;
+import net.runelite.client.plugins.cluescrolls.clues.ThreeStepCrypticClue;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.overlay.OverlayManager;
 import net.runelite.client.ui.overlay.worldmap.WorldMapOverlay;
@@ -299,6 +300,38 @@ public class ShortestCluePlugin extends Plugin
 				newDests.add(CHARLIE_THE_TRAMP_LOCATION);
 			}
 		}
+		if (clue instanceof ThreeStepCrypticClue)
+		{
+			addThreeStepNpcFallbacks((ThreeStepCrypticClue) clue, newDests);
+		}
 		return newDests;
+	}
+
+	/**
+	 * A master three-step cryptic clue hands out three cryptic fragments at once.
+	 * {@link ThreeStepCrypticClue#getLocations} (consumed via the {@link LocationsClueScroll}
+	 * branch above) only yields the fragments that resolve to a fixed tile - dig and
+	 * search-object steps. The "speak to NPC" fragments have a null location in the builtin
+	 * clue data, so they never become a path target on their own. Here we resolve those by
+	 * NPC name against {@link MasterCrypticNpcLocations} and add their standing tile, so the
+	 * nearest of all three fragments can be routed to.
+	 *
+	 * <p>"Kill/slay a monster" fragments are intentionally left unresolved: they have no
+	 * single destination tile, so there is nothing to path to.
+	 */
+	private void addThreeStepNpcFallbacks(ThreeStepCrypticClue clue, Set<WorldPoint> dests)
+	{
+		for (String npc : clue.getNpcs(clueScrollPlugin))
+		{
+			if (npc == null || npc.isEmpty())
+			{
+				continue;
+			}
+			WorldPoint wp = MasterCrypticNpcLocations.resolve(npc);
+			if (wp != null)
+			{
+				dests.add(applyRemap(wp));
+			}
+		}
 	}
 }

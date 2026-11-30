@@ -2,6 +2,7 @@ package com.shortestclue.debug;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +22,7 @@ import net.runelite.client.plugins.cluescrolls.clues.FaloTheBardClue;
 import net.runelite.client.plugins.cluescrolls.clues.HotColdClue;
 import net.runelite.client.plugins.cluescrolls.clues.MapClue;
 import net.runelite.client.plugins.cluescrolls.clues.SkillChallengeClue;
+import net.runelite.client.plugins.cluescrolls.clues.ThreeStepCrypticClue;
 
 /**
  * Static helpers that turn the builtin clue plugin's clue lists into the debug
@@ -43,7 +45,7 @@ final class ClueDebugInfo
 	static List<CluePickerPanel.ClueEntry> buildClueEntries(ClueScrollPlugin clueScrollPlugin, Function<ClueScroll, Set<WorldPoint>> destResolver)
 	{
 		List<CluePickerPanel.ClueEntry> entries = new ArrayList<>();
-		for (ClueScroll clue : enumerateClues())
+		for (ClueScroll clue : enumerateClues(clueScrollPlugin))
 		{
 			Set<WorldPoint> dests;
 			String failure = null;
@@ -208,7 +210,8 @@ final class ClueDebugInfo
 		{
 			return ((HotColdClue) clue).isBeginner() ? "Beginner" : "Master";
 		}
-		if (clue instanceof FaloTheBardClue || clue instanceof SkillChallengeClue)
+		if (clue instanceof FaloTheBardClue || clue instanceof SkillChallengeClue
+			|| clue instanceof ThreeStepCrypticClue)
 		{
 			return "Master";
 		}
@@ -259,6 +262,10 @@ final class ClueDebugInfo
 
 	private static String typeOf(ClueScroll clue)
 	{
+		if (clue instanceof ThreeStepCrypticClue)
+		{
+			return "Cryptic (3-step)";
+		}
 		if (clue instanceof CrypticClue)
 		{
 			return "Cryptic";
@@ -298,7 +305,7 @@ final class ClueDebugInfo
 		return clue.getClass().getSimpleName();
 	}
 
-	private static List<ClueScroll> enumerateClues()
+	private static List<ClueScroll> enumerateClues(ClueScrollPlugin clueScrollPlugin)
 	{
 		List<ClueScroll> clues = new ArrayList<>();
 		for (Class<?> cls : CLUE_LIST_CLASSES)
@@ -356,7 +363,64 @@ final class ClueDebugInfo
 			log.warn("Failed to enumerate HotColdClue singletons", e);
 		}
 
+		clues.addAll(buildSampleThreeStepClues(clueScrollPlugin));
+
 		return clues;
+	}
+
+	/**
+	 * {@link ThreeStepCrypticClue} has no static {@code CLUES} table to enumerate - the real
+	 * ones are parsed from a master scroll's text at runtime. To let the debug picker exercise
+	 * three-fragment pathing without owning a master clue mid-step, we synthesise a sample from
+	 * three real cryptic clues that each resolve to a fixed tile, so selecting it should draw a
+	 * path to the nearest of the three spots.
+	 */
+	private static List<ThreeStepCrypticClue> buildSampleThreeStepClues(ClueScrollPlugin plugin)
+	{
+		List<ThreeStepCrypticClue> samples = new ArrayList<>();
+		try
+		{
+			Field field = CrypticClue.class.getDeclaredField("CLUES");
+			field.setAccessible(true);
+			Object value = field.get(null);
+			if (!(value instanceof List))
+			{
+				return samples;
+			}
+
+			List<CrypticClue> located = new ArrayList<>();
+			for (Object item : (List<?>) value)
+			{
+				if (!(item instanceof CrypticClue))
+				{
+					continue;
+				}
+				CrypticClue cryptic = (CrypticClue) item;
+				if (cryptic.getLocation(plugin) != null)
+				{
+					located.add(cryptic);
+					if (located.size() == 3)
+					{
+						break;
+					}
+				}
+			}
+
+			if (located.size() == 3)
+			{
+				List<Map.Entry<CrypticClue, Boolean>> steps = new ArrayList<>(3);
+				for (CrypticClue cryptic : located)
+				{
+					steps.add(new AbstractMap.SimpleEntry<>(cryptic, Boolean.FALSE));
+				}
+				samples.add(new ThreeStepCrypticClue(steps, "[Sample] three-step cryptic (nearest of 3 tiles)"));
+			}
+		}
+		catch (ReflectiveOperationException e)
+		{
+			log.warn("Failed to build sample ThreeStepCrypticClue", e);
+		}
+		return samples;
 	}
 
 	static String describeClue(ClueScroll clue, Set<WorldPoint> dests, ClueScrollPlugin clueScrollPlugin)
@@ -377,6 +441,10 @@ final class ClueDebugInfo
 
 	private static String clueText(ClueScroll clue, ClueScrollPlugin plugin)
 	{
+		if (clue instanceof ThreeStepCrypticClue)
+		{
+			return ((ThreeStepCrypticClue) clue).getText();
+		}
 		if (clue instanceof CrypticClue)
 		{
 			return ((CrypticClue) clue).getText();
