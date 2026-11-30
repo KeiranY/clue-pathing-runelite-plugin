@@ -22,6 +22,7 @@ import net.runelite.client.input.MouseManager;
 import net.runelite.client.plugins.Plugin;
 import net.runelite.client.plugins.PluginDependency;
 import net.runelite.client.plugins.PluginDescriptor;
+import net.runelite.client.plugins.PluginManager;
 import net.runelite.client.plugins.cluescrolls.ClueScrollPlugin;
 import net.runelite.client.plugins.cluescrolls.ClueScrollService;
 import net.runelite.client.plugins.cluescrolls.clues.ClueScroll;
@@ -52,10 +53,16 @@ public class ShortestCluePlugin extends Plugin
 	private ConfigManager configManager;
 
 	@Inject
-	private ClueScrollPlugin clueScrollPlugin;
+	private PluginManager pluginManager;
 
 	@Inject
 	private ClueScrollService clueService;
+
+	// Resolved lazily from PluginManager, not @Inject'd: injecting the ClueScrollPlugin
+	// instance makes Guice build it (and its ClueScrollConfig, which is not bound in this
+	// plugin's child injector) instead of reusing the already-loaded one. @PluginDependency
+	// guarantees it is loaded before this plugin, so the lookup succeeds.
+	private ClueScrollPlugin clueScrollPlugin;
 
 	@Inject
 	EventBus eventBus;
@@ -158,6 +165,13 @@ public class ShortestCluePlugin extends Plugin
 
 	public ClueScrollPlugin getClueScrollPlugin()
 	{
+		if (clueScrollPlugin == null)
+		{
+			clueScrollPlugin = (ClueScrollPlugin) pluginManager.getPlugins().stream()
+				.filter(ClueScrollPlugin.class::isInstance)
+				.findFirst()
+				.orElse(null);
+		}
 		return clueScrollPlugin;
 	}
 
@@ -271,7 +285,7 @@ public class ShortestCluePlugin extends Plugin
 		Set<WorldPoint> newDests = new HashSet<>();
 		if (clue instanceof LocationsClueScroll)
 		{
-			for (WorldPoint wp : ((LocationsClueScroll)clue).getLocations(clueScrollPlugin))
+			for (WorldPoint wp : ((LocationsClueScroll)clue).getLocations(getClueScrollPlugin()))
 			{
 				if (wp != null)
 				{
@@ -281,7 +295,7 @@ public class ShortestCluePlugin extends Plugin
 		}
 		else if (clue instanceof LocationClueScroll)
 		{
-			WorldPoint wp = ((LocationClueScroll)clue).getLocation(clueScrollPlugin);
+			WorldPoint wp = ((LocationClueScroll)clue).getLocation(getClueScrollPlugin());
 			if (wp != null)
 			{
 				newDests.add(applyRemap(wp));
@@ -291,7 +305,7 @@ public class ShortestCluePlugin extends Plugin
 			newDests.add(FALO_THE_BARD_LOCATION);
 		}
 		if (clue instanceof SkillChallengeClue) {
-			if (((SkillChallengeClue)clue).getNpcs(clueScrollPlugin)[0].equals("Sherlock"))
+			if (((SkillChallengeClue)clue).getNpcs(getClueScrollPlugin())[0].equals("Sherlock"))
 			{
 				newDests.add(SHERLOCK_LOCATION);
 			}
@@ -321,7 +335,7 @@ public class ShortestCluePlugin extends Plugin
 	 */
 	private void addThreeStepNpcFallbacks(ThreeStepCrypticClue clue, Set<WorldPoint> dests)
 	{
-		for (String npc : clue.getNpcs(clueScrollPlugin))
+		for (String npc : clue.getNpcs(getClueScrollPlugin()))
 		{
 			if (npc == null || npc.isEmpty())
 			{
