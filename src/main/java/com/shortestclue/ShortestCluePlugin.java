@@ -163,15 +163,16 @@ public class ShortestCluePlugin extends Plugin
 	/**
 	 * Clue steps whose chest or drawers need a key that an NPC drops, keyed by the clue text. Until the key
 	 * is in the inventory, the path goes to the NPC first. The key and the NPC's tile come from
-	 * the game cache's clue helper table for key steps, except the chickens' tiles.
+	 * the game cache's clue helper table for key steps, except the chickens' tiles and the Barbarian Outpost's.
+	 * When a step lists several tiles, Shortest Path goes to the quickest one.
 	 */
 	static final Map<String, KeyStep> KEY_STEPS = Map.ofEntries(
 		// Guard, East Ardougne
 		Map.entry("In a town where thieves steal from stalls, search for some drawers in the upstairs of a house near the bank.",
 			new KeyStep(ItemID.TRAIL_CLUE_MEDIUM_RIDDLE003_KEY, new WorldPoint(2661, 3306, 0))),
-		// Barbarian, Barbarian Village
+		// Barbarian, Barbarian Village (the game cache's tile) or Barbarian Outpost (a spawn tile from the OSRS Wiki)
 		Map.entry("The dead, red dragon watches over this chest. He must really dig the view.",
-			new KeyStep(ItemID.TRAIL_CLUE_MEDIUM_RIDDLE011_KEY, new WorldPoint(3082, 3419, 0))),
+			new KeyStep(ItemID.TRAIL_CLUE_MEDIUM_RIDDLE011_KEY, new WorldPoint(3082, 3419, 0), new WorldPoint(2549, 3566, 0))),
 		// Man
 		Map.entry("In a town where wizards are known to gather, search upstairs in a large house to the north.",
 			new KeyStep(ItemID.TRAIL_CLUE_MEDIUM_RIDDLE005_KEY, new WorldPoint(2594, 3105, 0))),
