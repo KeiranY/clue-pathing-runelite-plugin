@@ -87,7 +87,7 @@ public class DebugClueController
 
 				this.cluePanel = new CluePickerPanel(entries, this::setFakeClue, () -> setFakeClue(null), this::onPanelFilterChange);
 				this.navButton = NavigationButton.builder()
-					.icon(ImageUtil.loadImageResource(getClass(), "/icon.png"))
+					.icon(ImageUtil.loadImageResource(ShortestCluePlugin.class, "/com/shortestclue/panel_icon.png"))
 					.tooltip("Shortest Clue debug")
 					.panel(this.cluePanel)
 					.priority(100)
