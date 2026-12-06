@@ -44,6 +44,8 @@ public class DebugClueController
 	private CluePickerPanel cluePanel;
 	private boolean panelPending;
 	private ClueMapOverlay clueMapOverlay;
+	private ClueScroll mapPointsClue;
+	private Set<WorldPoint> mapPointsDests = Set.of();
 
 	private volatile List<CluePickerPanel.ClueEntry> visibleEntries = new ArrayList<>();
 
@@ -112,7 +114,7 @@ public class DebugClueController
 	public void shutdown()
 	{
 		removePanel();
-		worldMapPointManager.removeIf(FakeClueWorldMapPoint.class::isInstance);
+		clearFakeClueMapPoints();
 		if (this.clueMapOverlay != null)
 		{
 			overlayManager.remove(this.clueMapOverlay);
@@ -185,9 +187,9 @@ public class DebugClueController
 
 	public void updateFakeClueMapPoints(ClueScroll clue)
 	{
-		worldMapPointManager.removeIf(FakeClueWorldMapPoint.class::isInstance);
 		if (clue == null)
 		{
+			clearFakeClueMapPoints();
 			return;
 		}
 
@@ -199,8 +201,19 @@ public class DebugClueController
 		catch (Exception e)
 		{
 			log.warn("Failed to resolve destinations for fake clue {}", clue.getClass().getSimpleName(), e);
+			clearFakeClueMapPoints();
 			return;
 		}
+
+		// A new point starts unsnapped, so rebuilding them every tick made icons at the
+		// map's edge flash the arrow image for a frame; rebuild only when something changed.
+		if (clue == this.mapPointsClue && dests.equals(this.mapPointsDests))
+		{
+			return;
+		}
+		clearFakeClueMapPoints();
+		this.mapPointsClue = clue;
+		this.mapPointsDests = dests;
 		if (dests.isEmpty())
 		{
 			return;
@@ -212,5 +225,12 @@ public class DebugClueController
 			worldMapPointManager.add(new FakeClueWorldMapPoint(dest,
 				ClueIcons.fakeClueIcon(itemManager), ClueIcons.clueScrollIcon(itemManager), tooltip));
 		}
+	}
+
+	private void clearFakeClueMapPoints()
+	{
+		worldMapPointManager.removeIf(FakeClueWorldMapPoint.class::isInstance);
+		this.mapPointsClue = null;
+		this.mapPointsDests = Set.of();
 	}
 }
